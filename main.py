@@ -1,12 +1,16 @@
-import requests
-import pandas as pd
 
-import gspread
 import requests
 import numpy as np
+import gspread
+import os
+import json
 
 from oauth2client.service_account import ServiceAccountCredentials
 
+
+# =========================
+# CONFIG BINANCE
+# =========================
 
 url = "https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search"
 
@@ -14,9 +18,11 @@ headers = {
     "User-Agent": "Mozilla/5.0"
 }
 
+
 # =========================
-# MERCADOS (SOLO FIAT)
+# MERCADOS
 # =========================
+
 mercados = [
     {"fiat": "CLP", "nombre": "Chile"},
     {"fiat": "PEN", "nombre": "Perú"},
@@ -32,8 +38,9 @@ mercados = [
 
 
 # =========================
-# OBTENER PRECIOS
+# FUNCIÓN PRECIOS BINANCE
 # =========================
+
 def obtener_precio(fiat, trade_type):
 
     payload = {
@@ -44,8 +51,21 @@ def obtener_precio(fiat, trade_type):
         "fiat": fiat
     }
 
-    response = requests.post(url, json=payload, headers=headers)
-    data = response.json()
+    try:
+
+        response = requests.post(
+            url,
+            json=payload,
+            headers=headers,
+            timeout=20
+        )
+
+        data = response.json()
+
+    except Exception as e:
+
+        print(f"❌ Error Binance {fiat} {trade_type}: {e}")
+        return None
 
     prices = []
 
@@ -53,8 +73,10 @@ def obtener_precio(fiat, trade_type):
         return None
 
     for item in data["data"]:
+
         try:
             prices.append(float(item["adv"]["price"]))
+
         except:
             continue
 
@@ -64,21 +86,20 @@ def obtener_precio(fiat, trade_type):
     prices.sort()
 
     # =========================
-    # LÓGICA TIPO TU CÁLCULO MANUAL
+    # LÓGICA DE SPREAD
     # =========================
 
     if trade_type == "BUY":
-        # pagas más caro para comprar USDT
         return float(np.percentile(prices, 95))
 
     if trade_type == "SELL":
-        # recibes más barato al vender USDT
         return float(np.percentile(prices, 5))
 
 
 # =========================
 # RECOLECCIÓN GLOBAL
 # =========================
+
 resultados = []
 
 for m in mercados:
@@ -99,38 +120,39 @@ for m in mercados:
 
 
 # =========================
-# RANKING FINAL
+# ORDENAR RESULTADOS
 # =========================
-resultados = sorted(resultados, key=lambda x: x["spread"], reverse=True)
+
+resultados = sorted(
+    resultados,
+    key=lambda x: x["spread"],
+    reverse=True
+)
+
+
+# =========================
+# MOSTRAR EN CONSOLA
+# =========================
 
 print("\n===== 🔥 SPREAD ENTRE PAÍSES =====\n")
 
 for r in resultados:
 
     print(r["pais"])
-    print("COMPRA (BUY):", r["buy"])
-    print("VENTA (SELL):", r["sell"])
+    print("COMPRA:", r["buy"])
+    print("VENTA:", r["sell"])
     print("SPREAD:", r["spread"])
     print("---------------------")
 
 
-    #from google.colab import auth
-#auth.authenticate_user()
-
-import gspread
-#from google.auth import default
-
-#creds, _ = default()
-#gc = gspread.authorize(creds)
-
-
-
-#sheet = gc.open("OI_Automatizado").worksheet("TasasAutomatizadas")
-
+# =========================
+# FORMATO PARA SHEETS
+# =========================
 
 datos = [["País", "Compra", "Venta", "Spread"]]
 
 for r in resultados:
+
     datos.append([
         r["pais"],
         r["buy"],
@@ -138,20 +160,62 @@ for r in resultados:
         r["spread"]
     ])
 
+
+# =========================
+# GOOGLE SHEETS
+# =========================
+
 scope = [
-"https://spreadsheets.google.com/feeds",
-"https://www.googleapis.com/auth/drive"
+    "https://spreadsheets.google.com/feeds",
+    "https://www.googleapis.com/auth/drive"
 ]
 
-creds = ServiceAccountCredentials.from_json_keyfile_name(
-"credenciales.json",
-scope
-)
+
+# =========================
+# LOCAL O RENDER
+# =========================
+
+if "GOOGLE_CREDENTIALS" in os.environ:
+
+    print("🌐 Modo Render")
+
+    credenciales_dict = json.loads(
+        os.environ["GOOGLE_CREDENTIALS"]
+    )
+
+    creds = ServiceAccountCredentials.from_json_keyfile_dict(
+        credenciales_dict,
+        scope
+    )
+
+else:
+
+    print("💻 Modo Local")
+
+    creds = ServiceAccountCredentials.from_json_keyfile_name(
+        r"C:\Users\josin\OneDrive\Escritorio\binance-sheet-bot\credenciales.json",
+        scope
+    )
+
+
+# =========================
+# CONECTAR SHEET
+# =========================
 
 client = gspread.authorize(creds)
 
-#Abrir Google Sheet
+sheet = client.open(
+    "OI_Automatizado"
+).worksheet(
+    "TasasAutomatizadas"
+)
 
-sheet = client.open("OI_Automatizado").worksheet("TasasAutomatizadas")
 
-sheet.update(datos, "A20:D40")
+# =========================
+# ENVIAR DATOS
+# =========================
+
+sheet.update(range_name="A40:D60", values=datos)
+
+print("✅ Datos enviados al Sheet")
+
