@@ -24,16 +24,94 @@ headers = {
 # =========================
 
 mercados = [
-    {"fiat": "CLP", "nombre": "Chile"},
-    {"fiat": "PEN", "nombre": "Perú"},
-    {"fiat": "COP", "nombre": "Colombia"},
-    {"fiat": "ARS", "nombre": "Argentina"},
-    {"fiat": "USD", "nombre": "USA (Zelle)"},
-    {"fiat": "USD", "nombre": "Ecuador"},
-    {"fiat": "EUR", "nombre": "Europa"},
-    {"fiat": "MXN", "nombre": "México"},
-    {"fiat": "GBP", "nombre": "UK"},
-    {"fiat": "VES", "nombre": "Venezuela"},
+
+    # Chile
+    {
+        "fiat": "CLP",
+        "nombre": "Chile",
+        "payTypes": []
+    },
+
+    # Perú
+    {
+        "fiat": "PEN",
+        "nombre": "Perú",
+        "payTypes": [
+            "Yape",
+            "Plin",
+            "Interbank",
+            "BCP"
+        ]
+    },
+
+    # Colombia
+    {
+        "fiat": "COP",
+        "nombre": "Colombia",
+        "payTypes": [
+            "Bancolombia",
+            "Nequi",
+            "Daviplata"
+        ]
+    },
+
+    # Argentina
+    {
+        "fiat": "ARS",
+        "nombre": "Argentina",
+        "payTypes": []
+    },
+
+    # USA
+    {
+        "fiat": "USD",
+        "nombre": "USA (Zelle)",
+        "payTypes": [
+            "Zelle"
+        ]
+    },
+
+    # Ecuador
+    {
+        "fiat": "USD",
+        "nombre": "Ecuador",
+        "payTypes": [
+            "Banco Pichincha",
+            "Banco Guayaquil",
+            "Banco del Pacifico",
+            "Produbanco"
+        ]
+    },
+
+    # Europa
+    {
+        "fiat": "EUR",
+        "nombre": "Europa",
+        "payTypes": [
+            "SEPA"
+        ]
+    },
+
+    # México
+    {
+        "fiat": "MXN",
+        "nombre": "México",
+        "payTypes": []
+    },
+
+    # Reino Unido
+    {
+        "fiat": "GBP",
+        "nombre": "UK",
+        "payTypes": []
+    },
+
+    # Venezuela
+    {
+        "fiat": "VES",
+        "nombre": "Venezuela",
+        "payTypes": []
+    }
 ]
 
 
@@ -41,15 +119,16 @@ mercados = [
 # FUNCIÓN PRECIOS BINANCE
 # =========================
 
-def obtener_precio(fiat, trade_type):
+def obtener_precio(fiat, trade_type, pay_types):
 
     payload = {
-        "page": 1,
-        "rows": 20,
-        "asset": "USDT",
-        "tradeType": trade_type,
-        "fiat": fiat
-    }
+    "page": 1,
+    "rows": 20,
+    "asset": "USDT",
+    "tradeType": trade_type,
+    "fiat": fiat,
+    "payTypes": pay_types
+}
 
     try:
 
@@ -104,30 +183,39 @@ resultados = []
 
 for m in mercados:
 
-    buy_price = obtener_precio(m["fiat"], "BUY")
-    sell_price = obtener_precio(m["fiat"], "SELL")
+    buy_price = obtener_precio(
+        m["fiat"],
+        "BUY",
+        m.get("payTypes", [])
+    )
 
-    if buy_price and sell_price:
+    sell_price = obtener_precio(
+        m["fiat"],
+        "SELL",
+        m.get("payTypes", [])
+    )
 
-        spread = abs(buy_price - sell_price)
+    # Si Binance falla
+    if buy_price is None:
+        buy_price = 0
 
-        resultados.append({
-            "pais": m["nombre"],
-            "buy": round(buy_price, 2),
-            "sell": round(sell_price, 2),
-            "spread": round(spread, 2)
-        })
+    if sell_price is None:
+        sell_price = 0
 
 
-# =========================
-# ORDENAR RESULTADOS
-# =========================
+# Ajuste 1%
 
-resultados = sorted(
-    resultados,
-    key=lambda x: x["spread"],
-    reverse=True
-)
+    buy_price = buy_price * 1.01
+    sell_price = sell_price * 0.99
+
+    spread = abs(buy_price - sell_price)
+
+    resultados.append({
+        "pais": m["nombre"],
+        "buy": round(buy_price, 2),
+        "sell": round(sell_price, 2),
+        "spread": round(spread, 2)
+    })
 
 
 # =========================
@@ -215,7 +303,26 @@ sheet = client.open(
 # ENVIAR DATOS
 # =========================
 
-sheet.update(range_name="A40:D60", values=datos)
+# Limpiar rango anterior
+sheet.batch_clear(["A40:D51"])
+
+# Enviar datos nuevos
+sheet.update(
+    range_name="A40:D51",
+    values=datos
+)
 
 print("✅ Datos enviados al Sheet")
 
+from datetime import datetime, timedelta
+
+hora_peru = datetime.utcnow() - timedelta(hours=5)
+
+fecha_actual = hora_peru.strftime("%d/%m/%Y %H:%M:%S")
+
+sheet.update(
+    range_name="A62",
+    values=[["Última actualización: " + fecha_actual]]
+)
+
+print("🕒 Fecha de actualización enviada")
