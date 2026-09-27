@@ -1,4 +1,3 @@
-
 import requests
 import numpy as np
 import gspread
@@ -36,23 +35,14 @@ mercados = [
     {
         "fiat": "PEN",
         "nombre": "Perú",
-        "payTypes": [
-            "Yape",
-            "Plin",
-            "Interbank",
-            "BCP"
-        ]
+        "payTypes": []
     },
 
     # Colombia
     {
         "fiat": "COP",
         "nombre": "Colombia",
-        "payTypes": [
-            "Bancolombia",
-            "Nequi",
-            "Daviplata"
-        ]
+        "payTypes": []
     },
 
     # Argentina
@@ -87,9 +77,7 @@ mercados = [
     {
         "fiat": "EUR",
         "nombre": "Europa",
-        "payTypes": [
-            "SEPA"
-        ]
+        "payTypes": [ ]
     },
 
     # México
@@ -205,8 +193,11 @@ for m in mercados:
 
 # Ajuste 1%
 
-    buy_price = buy_price * 1.01
-    sell_price = sell_price * 0.99
+    #buy_price = buy_price * 1.01
+    #sell_price = sell_price * 0.99
+
+    buy_price = buy_price * 1.004
+    sell_price = sell_price * 0.996
 
     spread = abs(buy_price - sell_price)
 
